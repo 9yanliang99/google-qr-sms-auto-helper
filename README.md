@@ -1,8 +1,15 @@
 # Google QR SMS Auto (`google-qr-sms-auto`)
 
+[![Twitter Contact](https://img.shields.io/badge/Twitter_%2F_X-@zixunclub-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/zixunclub)
+[![AI Store](https://img.shields.io/badge/AI%20%E5%95%86%E5%BA%97-51xueai.org-ff6600?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0yMSAxNi41QzIxIDE2Ljg4IDIwLjc5IDE3LjIxIDIwLjQ3IDE3LjM4TDEyLjU3IDIxLjgyQzEyLjQxIDIxLjk0IDEyLjIxIDIyIDEyIDIyQzExLjc5IDIyIDExLjU5IDIxLjk0IDExLjQzIDIxLjgyTDMuNTMgMTcuMzhDMy4yMSAxNy4yMSAzIDE2Ljg4IDMgMTYuNVY3LjVDMyA3LjEyIDMuMjEgNi43OSAzLjUzIDYuNjJMMTEuNDMgMi4xOEMxMS41OSAyLjA2IDExLjc5IDIgMTIgMkMxMi4yMSAyIDEyLjQxIDIuMDYgMTIuNTcgMi4xOEwyMC40NyA2LjYyQzIwLjc5IDYuNzkgMjEgNy4xMiAyMSA3LjVWMTYuNVoiLz48L3N2Zz4=&logoColor=white)](https://51xueai.org)
+
+> 🐦 有任何问题联系推特：[https://x.com/zixunclub](https://x.com/zixunclub)（`@zixunclub`）
+> ✦ 作者 / 归属：`nnnnbbbplus`（[@Dgkncn](https://github.com/Dgkncn)）
+> 🤖 AI 商店：[51xueai.org](https://51xueai.org)
+
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-2.0.0-34a853?style=flat-square" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/Version-2.1.0-34a853?style=flat-square" alt="Version 2.1.0" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -39,8 +46,7 @@
 
 ### 方式 1：通过 Git 克隆安装
 ```bash
-git clone https://github.com/havenicec/google-qr-sms-helper.git # 原项目
-# 或克隆本仓库后加载解压的扩展程序
+git clone https://github.com/Dgkncn/google-qr-sms-auto-helper.git
 ```
 
 ### 方式 2：加载本地文件夹
@@ -111,3 +117,20 @@ google-qr-sms-auto/
 ## 📄 五、开源协议 (License)
 
 本项目基于 [MIT License](./LICENSE) 开源，保留原项目 [havenicec/google-qr-sms-helper](https://github.com/havenicec/google-qr-sms-helper) 的 MIT 版权声明。
+
+---
+
+## 📮 联系方式与问题反馈 (Contact & Links)
+
+- 🐦 有问题联系推特 / X：[https://x.com/zixunclub](https://x.com/zixunclub)（`@zixunclub`）
+- 🤝 友情链接：[LinuxDo 开源社区 (https://linux.do/)](https://linux.do/)
+- 🤖 AI 商店：[51xueai.org](https://51xueai.org)
+- ⭐ 如果本项目对你有帮助，欢迎点个 Star 支持！
+
+<div align="center">
+
+### 📢 有任何问题联系推特：[https://x.com/zixunclub](https://x.com/zixunclub)
+
+[![Twitter Follow](https://img.shields.io/badge/X%20(Twitter)-%40zixunclub-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/zixunclub)
+
+</div>
