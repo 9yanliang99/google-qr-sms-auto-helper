@@ -120,6 +120,41 @@ google-qr-sms-auto/
 
 ---
 
+## 📋 六、更新日志 (Changelog)
+
+### v2.1.0 (2024-12-04) — 修复参数提取失败
+
+**🐛 Bug Fix：解决 `未能从二维码页面提取出 SNlM0e / Qzxixc / TL 参数` 报错**
+
+- **根因**：Chrome MV3 Service Worker 的 `fetch` 不携带页面的 `SameSite=Lax` session cookies，导致 Google 返回的 HTML 中不含所需参数。
+- **修复**：新增三级降级提取策略：
+  | 优先级 | 策略 | 说明 |
+  |--------|------|------|
+  | A | **MAIN world 注入** | 通过 `chrome.scripting.executeScript({world:"MAIN"})` 在标签页上下文中 fetch，自动携带完整 Google session cookies（最可靠） |
+  | B | Service Worker fetch | 原始方式，作为兜底 |
+  | C | 当前页面 HTML 提取 | 从 QR 页面自身的 HTML 中尝试提取参数 |
+- `g.co` 短链接解析改用 `redirect: "manual"` 获取 Location header，更稳定
+- `SNlM0e` / `Qzxixc` / `TL` 新增 `\\x22` 转义格式、`dsh=` URL 参数等多种备选正则
+- RPC 调用 (`MypxBd` / `YDtwf`) 和 consent 页面获取也优先使用 MAIN world
+- 即使 `ydResp` 未包含 `[3,null,4]` 标记也会尝试继续跳转（不再直接报错）
+
+### v2.0.0 (2024-12-04) — 全自动化升级
+
+**✨ 全流程无人值守自动化**
+
+- 新增工具栏图标一键启动 (`chrome.action.onClicked`)，点击即自动导航至 Console
+- 新增 Console 页面自动唤起 Cloud Shell + 自动点击 Verify 按钮
+- 新增二维码页面自动轮询检测 + `BarcodeDetector` 自动识别 + 后台自动注入
+- 新增验证方式选择页自动勾选 SMS 短信 + 自动点击下一步 + 自动聚焦手机号输入框
+- 新增右下角全流程可视化状态悬浮窗面板
+
+### v1.0.0 — 基于原项目 (havenicec/google-qr-sms-helper)
+
+- 借鉴原项目 v1.1.0 的核心技术：Cloud Shell Verify 入口、`[3,null,4]` RPC 注入、iPad Mini 全链路 UA 伪装
+- 原项目地址：[havenicec/google-qr-sms-helper](https://github.com/havenicec/google-qr-sms-helper)
+
+---
+
 ## 📮 联系方式与问题反馈 (Contact & Links)
 
 - 🐦 有问题联系推特 / X：[https://x.com/zixunclub](https://x.com/zixunclub)（`@zixunclub`）
