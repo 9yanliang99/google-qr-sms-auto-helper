@@ -1,11 +1,10 @@
 /**
- * Google QR SMS Auto - Background Service Worker
+ * Google QR SMS Auto - Background Service Worker v2.1
  * 借鉴与改编自: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
- * 新增特性: 工具栏图标一键自动导航至 Google Cloud Console 并全自动触发 Cloud Shell 短信验证流
+ * v2.1 修复: 使用 MAIN world 注入解决 SameSite cookie 问题，增加多级降级策略
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
-
 const CONSOLE_AUTO_URL = "https://console.cloud.google.com/?cloudshell=true&auto_qr_sms=1";
 
 function setupRules() {
@@ -13,9 +12,7 @@ function setupRules() {
     removeRuleIds: [1, 2],
     addRules: [
       {
-        // 规则 1：覆盖 accounts.google.com 全路径（包括 /uplevelingstep/*、/v3/signin/* 以及提交 6 位验证码的 /_/IdvUplevelingUi/data/batchexecute 接口）
-        id: 1,
-        priority: 1,
+        id: 1, priority: 1,
         action: {
           type: "modifyHeaders",
           requestHeaders: [
@@ -32,14 +29,11 @@ function setupRules() {
         },
         condition: {
           urlFilter: "||accounts.google.com/*",
-          excludedRequestDomains: [],
           resourceTypes: ["main_frame", "sub_frame", "xmlhttprequest", "other"]
         }
       },
       {
-        // 规则 2：更高优先级，仅对后台模拟手机扫二维码的 /devicephoneverification/* 使用 iPhone UA
-        id: 2,
-        priority: 10,
+        id: 2, priority: 10,
         action: {
           type: "modifyHeaders",
           requestHeaders: [
@@ -65,13 +59,8 @@ chrome.runtime.onInstalled.addListener(setupRules);
 chrome.runtime.onStartup.addListener(setupRules);
 setupRules();
 
-// 点击浏览器右上角插件图标时：一键开启全自动模式并导航到 Google Cloud Console (自动附带 cloudshell=true)
 chrome.action.onClicked.addListener(async (tab) => {
-  await chrome.storage.local.set({
-    autoRunEnabled: true,
-    autoRunStartedAt: Date.now()
-  });
-
+  await chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() });
   if (tab && tab.id && tab.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("edge://")) {
     await chrome.tabs.update(tab.id, { url: CONSOLE_AUTO_URL });
   } else {
@@ -81,16 +70,14 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "downgradeQr") {
-    handleDowngrade(msg.qrUrl).then(sendResponse).catch(err => {
+    const tabId = sender.tab ? sender.tab.id : null;
+    handleDowngrade(msg.qrUrl, tabId).then(sendResponse).catch(err => {
       sendResponse({ ok: false, error: String(err) });
     });
     return true;
   }
   if (msg.action === "startAutoFlow") {
-    chrome.storage.local.set({
-      autoRunEnabled: true,
-      autoRunStartedAt: Date.now()
-    }).then(() => {
+    chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() }).then(() => {
       if (sender.tab && sender.tab.id) {
         chrome.tabs.update(sender.tab.id, { url: CONSOLE_AUTO_URL });
       } else {
@@ -102,65 +89,202 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
-async function handleDowngrade(qrUrl) {
-  let targetUrl = qrUrl;
-  if (targetUrl.includes("g.co/verify/")) {
-    const shortResp = await fetch(targetUrl, { credentials: "include" });
-    const shortHtml = await shortResp.text();
-    const m = shortHtml.match(/devicephoneverification\/begin\?[^"'\s<>]+/);
-    if (m) {
-      targetUrl = "https://accounts.google.com/" + m[0]
-        .replace(/\\u003d/g, "=")
-        .replace(/\\u0026/g, "&")
-        .replace(/&quot;.*$/, "");
+function extractParams(html) {
+  let at = "", dsh = "", tl = "";
+  const atPatterns = [
+    /"SNlM0e"\s*:\s*"([^"]+)"/,
+    /SNlM0e\\x22:\\x22([^\\]+)/,
+    /SNlM0e['"]\s*:\s*['"]([\w._-]+)/
+  ];
+  for (const p of atPatterns) {
+    const m = html.match(p);
+    if (m && m[1]) { at = m[1]; break; }
+  }
+  const dshPatterns = [
+    /"Qzxixc"\s*:\s*"([^"]+)"/,
+    /Qzxixc\\x22:\\x22([^\\]+)/,
+    /Qzxixc['"]\s*:\s*['"]([\w._-]+)/,
+    /dsh=([A-Za-z0-9_.-]{10,})/
+  ];
+  for (const p of dshPatterns) {
+    const m = html.match(p);
+    if (m && m[1]) { dsh = m[1]; break; }
+  }
+  const tlPatterns = [
+    /key:\s*['"]ds:0['"][^\}]*data:\s*\["([^"]+)"\]/,
+    /"tl"\s*:\s*"(ADG-[A-Za-z0-9_-]+)"/,
+    /tl\\x22:\\x22(ADG-[^\\]+)/,
+    /ADG-[A-Za-z0-9_-]+/,
+    /tl=([A-Za-z0-9_-]{5,})/
+  ];
+  for (const p of tlPatterns) {
+    const m = html.match(p);
+    if (m) { tl = m[1] || m[0]; break; }
+  }
+  return { at, dsh, tl };
+}
+
+async function resolveShortUrl(qrUrl) {
+  try {
+    const r = await fetch(qrUrl, { redirect: "manual" });
+    const loc = r.headers.get("location");
+    if (loc) {
+      if (loc.includes("accounts.google.com")) return loc;
+      try {
+        const r2 = await fetch(loc, { redirect: "manual" });
+        const loc2 = r2.headers.get("location");
+        if (loc2) return loc2;
+      } catch (e) {}
+      return loc;
     }
+  } catch (e) {}
+  try {
+    const r = await fetch(qrUrl, { credentials: "include" });
+    if (r.url && r.url.includes("accounts.google.com")) return r.url;
+    const html = await r.text();
+    const m = html.match(/devicephoneverification\/begin\?[^"'\s<>]+/);
+    if (m) {
+      return "https://accounts.google.com/" + m[0].replace(/\\u003d/g, "=").replace(/\\u0026/g, "&").replace(/&quot;.*$/, "");
+    }
+    return r.url;
+  } catch (e) {
+    return qrUrl;
+  }
+}
+
+async function fetchInMainWorld(tabId, url) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    func: async (u) => {
+      try {
+        const r = await fetch(u, { credentials: "include" });
+        return await r.text();
+      } catch (e) { return ""; }
+    },
+    args: [url]
+  });
+  return (results && results[0] && results[0].result) ? results[0].result : "";
+}
+
+async function rpcInMainWorld(tabId, rpcid, payload, sourcePath, tl, at) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    func: async (rpcid, payload, sourcePath, tl, at) => {
+      const url = `https://accounts.google.com/devicephoneverification/_/DevicePhoneVerificationUi/data/batchexecute?rpcids=${rpcid}&source-path=${sourcePath}&hl=en&tl=${encodeURIComponent(tl)}&rt=c`;
+      const body = new URLSearchParams({
+        "f.req": JSON.stringify([[[rpcid, JSON.stringify(payload), null, "generic"]]]),
+        "at": at
+      });
+      const r = await fetch(url, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: body.toString()
+      });
+      return await r.text();
+    },
+    args: [rpcid, payload, sourcePath, tl, at]
+  });
+  return (results && results[0] && results[0].result) ? results[0].result : "";
+}
+
+async function rpcFallback(rpcid, payload, sourcePath, tl, at) {
+  const url = `https://accounts.google.com/devicephoneverification/_/DevicePhoneVerificationUi/data/batchexecute?rpcids=${rpcid}&source-path=${sourcePath}&hl=en&tl=${encodeURIComponent(tl)}&rt=c`;
+  const body = new URLSearchParams({
+    "f.req": JSON.stringify([[[rpcid, JSON.stringify(payload), null, "generic"]]]),
+    "at": at
+  });
+  const r = await fetch(url, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+    body: body.toString()
+  });
+  return await r.text();
+}
+
+async function callRpc(tabId, rpcid, payload, sourcePath, tl, at) {
+  if (tabId) {
+    try {
+      const r = await rpcInMainWorld(tabId, rpcid, payload, sourcePath, tl, at);
+      if (r) return r;
+    } catch (e) {}
+  }
+  return await rpcFallback(rpcid, payload, sourcePath, tl, at);
+}
+
+async function handleDowngrade(qrUrl, tabId) {
+  let targetUrl = qrUrl;
+  if (targetUrl.includes("g.co/verify/") || targetUrl.includes("g.co/")) {
+    targetUrl = await resolveShortUrl(qrUrl);
   }
 
-  const initResp = await fetch(targetUrl, { credentials: "include" });
-  const html = await initResp.text();
+  let at = "", dsh = "", tl = "";
 
-  const atMatch = html.match(/"SNlM0e":"([^"]+)"/);
-  const dshMatch = html.match(/"Qzxixc":"([^"]+)"/);
-  let tl = "";
-  const ds0Match = html.match(/key:\s*['"]ds:0['"][^\}]*data:\["([^"]+)"\]/);
-  if (ds0Match) {
-    tl = ds0Match[1];
-  } else {
-    const tlMatch = html.match(/ADG-[A-Za-z0-9_-]+/);
-    if (tlMatch) tl = tlMatch[0];
-  }
-  if (!atMatch || !dshMatch || !tl) {
-    throw new Error("未能从二维码页面提取出 SNlM0e / Qzxixc / TL 参数");
-  }
-  const at = atMatch[1];
-  const dsh = dshMatch[1];
-
-  async function callRpc(rpcid, payload, sourcePath) {
-    const url = `https://accounts.google.com/devicephoneverification/_/DevicePhoneVerificationUi/data/batchexecute?rpcids=${rpcid}&source-path=${sourcePath}&hl=en&tl=${encodeURIComponent(tl)}&rt=c`;
-    const body = new URLSearchParams({
-      "f.req": JSON.stringify([[[rpcid, JSON.stringify(payload), null, "generic"]]]),
-      "at": at
-    });
-    const r = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: body.toString()
-    });
-    return await r.text();
+  // 策略 A: MAIN world 注入 fetch（最可靠，使用页面完整 session cookies）
+  if (tabId) {
+    try {
+      const html = await fetchInMainWorld(tabId, targetUrl);
+      if (html) ({ at, dsh, tl } = extractParams(html));
+    } catch (e) {}
   }
 
-  await callRpc("MypxBd", [tl, dsh, false, null, null, false, null, null, "browser"], "%2Fdevicephoneverification%2Finitiate");
+  // 策略 B: Service Worker 直接 fetch
+  if (!at || !dsh || !tl) {
+    try {
+      const resp = await fetch(targetUrl, { credentials: "include" });
+      const html = await resp.text();
+      const ex = extractParams(html);
+      if (!at && ex.at) at = ex.at;
+      if (!dsh && ex.dsh) dsh = ex.dsh;
+      if (!tl && ex.tl) tl = ex.tl;
+    } catch (e) {}
+  }
+
+  // 策略 C: 从当前页面 HTML 提取（QR 页面自身可能包含这些参数）
+  if ((!at || !dsh || !tl) && tabId) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId }, world: "MAIN",
+        func: () => document.documentElement.innerHTML
+      });
+      if (results && results[0] && results[0].result) {
+        const ex = extractParams(results[0].result);
+        if (!at && ex.at) at = ex.at;
+        if (!dsh && ex.dsh) dsh = ex.dsh;
+        if (!tl && ex.tl) tl = ex.tl;
+      }
+    } catch (e) {}
+  }
+
+  if (!at || !dsh || !tl) {
+    const missing = [];
+    if (!at) missing.push("SNlM0e");
+    if (!dsh) missing.push("Qzxixc");
+    if (!tl) missing.push("TL");
+    throw new Error("未能提取: " + missing.join(" / ") + "（已尝试 MAIN world / SW fetch / 页面提取）");
+  }
+
+  await callRpc(tabId, "MypxBd", [tl, dsh, false, null, null, false, null, null, "browser"], "%2Fdevicephoneverification%2Finitiate", tl, at);
 
   const consentUrl = `https://accounts.google.com/devicephoneverification/consent?flow=browser&plt&dsh=${encodeURIComponent(dsh)}&hl=en&tl=${encodeURIComponent(tl)}`;
-  const consentResp = await fetch(consentUrl, { credentials: "include" });
-  const consentHtml = await consentResp.text();
-  const uuidMatch = consentHtml.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
-  if (!uuidMatch) {
-    throw new Error("未能从 consent 页面提取到 UUID");
-  }
-  const rid = uuidMatch[0];
+  let rid = "";
 
-  const ydResp = await callRpc("YDtwf", [null, rid, dsh, 7, null, tl, false], "%2Fdevicephoneverification%2Fmodacintro");
+  if (tabId) {
+    try {
+      const consentHtml = await fetchInMainWorld(tabId, consentUrl);
+      const m = consentHtml.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+      if (m) rid = m[0];
+    } catch (e) {}
+  }
+  if (!rid) {
+    const consentResp = await fetch(consentUrl, { credentials: "include" });
+    const consentHtml = await consentResp.text();
+    const m = consentHtml.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+    if (!m) throw new Error("未能从 consent 页面提取到 UUID（已尝试 MAIN world 和 SW）");
+    rid = m[0];
+  }
+
+  const ydResp = await callRpc(tabId, "YDtwf", [null, rid, dsh, 7, null, tl, false], "%2Fdevicephoneverification%2Fmodacintro", tl, at);
   return { ok: true, rid, ydResp };
 }

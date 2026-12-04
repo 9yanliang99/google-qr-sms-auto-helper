@@ -24,7 +24,7 @@
   - 原项目逆向分析的 **`MypxBd` + `YDtwf ([null, uuid, dsh, 7, null, tl, false])` -> `[3, null, 4]` 非 Android 设备短信回退 RPC 注入机制**；
   - 原项目通过 `declarativeNetRequest` 与 `MAIN` world 脚本在全链路（含 `/_/IdvUplevelingUi/data/batchexecute`）保持 **`iPad Mini` (`Mobile/15E148`) 环境伪装**的方案。
 
-### ✨ 本项目 (`google-qr-sms-auto` v2.0) 的改进点
+### ✨ 本项目 (`google-qr-sms-auto` v2.1) 的改进点
 
 在原项目需要分步手动访问网页、手动点击悬浮窗按钮、手动选择短信单选框的基础上，本项目实现了**从点击插件图标到弹出短信手机号输入框的全流程无人值守自动化**：
 
@@ -111,9 +111,3 @@ google-qr-sms-auto/
 ## 📄 五、开源协议 (License)
 
 本项目基于 [MIT License](./LICENSE) 开源，保留原项目 [havenicec/google-qr-sms-helper](https://github.com/havenicec/google-qr-sms-helper) 的 MIT 版权声明。
-
-
-友情链接：LinuxDo 开源社区(https://linux.do/)
-
-
-有任何问题联系推特：https://x.com/zixunclub
