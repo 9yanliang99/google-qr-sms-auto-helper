@@ -15,7 +15,7 @@
 
   const title = document.createElement("div");
   title.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "\u26A1 Google \u9A8C\u8BC1\u964D\u7EA7\u52A9\u624B v2.1";
+  title.textContent = "Google \u9A8C\u8BC1\u964D\u7EA7\u52A9\u624B v2.2";
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
@@ -38,14 +38,14 @@
     function findVerifyButton() {
       for (const el of document.querySelectorAll("button, a, [role='button']")) {
         const t = (el.textContent || "").trim();
-        if (t === "Verify" || t === "\u9A8C\u8BC1" || t === "Verify account" || t === "\u9A8C\u8BC1\u8D26\u53F7") return el;
+        if (t === "Verify" || t === "\u9A8C\u8BC1" || t === "\u9A57\u8B49" || t === "Verify account" || t === "\u9A8C\u8BC1\u8D26\u53F7" || t === "\u9A57\u8B49\u5E33\u865F") return el;
       }
       return null;
     }
 
     function findCloudShellButton() {
       return document.querySelector(
-        'button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell-toggle"], [data-prober*="cloudshell"], button[aria-label*="\u6FC0\u6D3B Cloud Shell"], button[aria-label*="Activate Cloud Shell"]'
+        'button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell-toggle"], [data-prober*="cloudshell"], button[aria-label*="\u6FC0\u6D3B Cloud Shell"], button[aria-label*="\u555F\u7528 Cloud Shell"], button[aria-label*="Activate Cloud Shell"]'
       );
     }
 
@@ -102,9 +102,10 @@
       let smsTarget = null;
       for (const r of radios) {
         const ct = (r.closest("label, li, div")?.textContent || r.getAttribute("aria-label") || "").toLowerCase();
-        if (ct.includes("text message") || ct.includes("sms") || ct.includes("\u77ED\u4FE1") || ct.includes("\u6587\u5B57\u8A0A\u606F")) { smsTarget = r; break; }
+        if (ct.includes("text message") || ct.includes("sms") || ct.includes("\u77ED\u4FE1") || ct.includes("\u7C21\u8A0A") || ct.includes("\u6587\u5B57\u8A0A\u606F")) { smsTarget = r; break; }
       }
-      if (!smsTarget && radios.length > 0) smsTarget = radios[0];
+      // \u53EA\u6709\u4E00\u500B\u9078\u9805\u6642\u624D\u76F2\u9078\uFF1B\u591A\u9078\u9805\u6642\u5BE7\u53EF\u7559\u7D66\u4F7F\u7528\u8005\u624B\u52D5\u9078\uFF0C\u907F\u514D\u8AA4\u9EDE QR
+      if (!smsTarget && radios.length === 1) smsTarget = radios[0];
       if (smsTarget) {
         optionSelected = true;
         smsTarget.click();
@@ -178,7 +179,9 @@
       }
 
       const hasMarker = typeof res.ydResp === "string" && res.ydResp.includes("[3,null,4]");
-      if (!hasMarker) {
+      if (res.consentSkipped) {
+        statusEl.textContent = "\u26A0\uFE0F \u65B0\u7248 consent \u5DF2\u8DF3\u8FC7\uFF0C\u76F4\u63A5\u8DF3\u8F6C\u9009\u62E9\u9875...";
+      } else if (!hasMarker) {
         statusEl.textContent = "\u26A0\uFE0F \u670D\u52A1\u7AEF\u8FD4\u56DE\u672A\u5305\u542B [3,null,4]\uFF0C\u5C1D\u8BD5\u7EE7\u7EED\u8DF3\u8F6C...";
       } else {
         statusEl.textContent = "\u2705 [3,null,4] \u6CE8\u5165\u6210\u529F\uFF01\u6B63\u5728\u8DF3\u8F6C...";

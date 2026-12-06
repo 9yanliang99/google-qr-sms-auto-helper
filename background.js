@@ -61,6 +61,8 @@ setupRules();
 
 chrome.action.onClicked.addListener(async (tab) => {
   await chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() });
+  // 已经在 Google 验证/登录页时不要导航走，交给页面右下角面板按钮处理
+  if (tab && tab.url && tab.url.startsWith("https://accounts.google.com/")) return;
   if (tab && tab.id && tab.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("edge://")) {
     await chrome.tabs.update(tab.id, { url: CONSOLE_AUTO_URL });
   } else {
@@ -111,6 +113,9 @@ function extractParams(html) {
     if (m && m[1]) { dsh = m[1]; break; }
   }
   const tlPatterns = [
+    // 2026-12: Google moved the build label to WIZ_global_data.cfb2h
+    /"cfb2h"\s*:\s*"([^"]+)"/,
+    /cfb2h\\x22:\\x22([^\\]+)/,
     /key:\s*['"]ds:0['"][^\}]*data:\s*\["([^"]+)"\]/,
     /"tl"\s*:\s*"(ADG-[A-Za-z0-9_-]+)"/,
     /tl\\x22:\\x22(ADG-[^\\]+)/,
@@ -158,7 +163,10 @@ async function fetchInMainWorld(tabId, url) {
     world: "MAIN",
     func: async (u) => {
       try {
-        const r = await fetch(u, { credentials: "include" });
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        const r = await fetch(u, { credentials: "include", signal: ctrl.signal });
+        clearTimeout(timer);
         return await r.text();
       } catch (e) { return ""; }
     },
@@ -221,8 +229,20 @@ async function handleDowngrade(qrUrl, tabId) {
 
   let at = "", dsh = "", tl = "";
 
+  // 策略 A0: 同源 shorturl 展开（g.co 在页面上下文会被 CORS 拦截；2026-12 实测有效）
+  const scMatch = String(qrUrl).match(/g\.co\/verify\/([A-Za-z0-9_-]+)/);
+  if (tabId && scMatch) {
+    try {
+      const shortHtml = await fetchInMainWorld(
+        tabId,
+        "https://accounts.google.com/shorturl?ns=1&sc=" + encodeURIComponent(scMatch[1])
+      );
+      if (shortHtml) ({ at, dsh, tl } = extractParams(shortHtml));
+    } catch (e) {}
+  }
+
   // 策略 A: MAIN world 注入 fetch（最可靠，使用页面完整 session cookies）
-  if (tabId) {
+  if ((!at || !dsh || !tl) && tabId) {
     try {
       const html = await fetchInMainWorld(tabId, targetUrl);
       if (html) ({ at, dsh, tl } = extractParams(html));
@@ -278,13 +298,21 @@ async function handleDowngrade(qrUrl, tabId) {
     } catch (e) {}
   }
   if (!rid) {
-    const consentResp = await fetch(consentUrl, { credentials: "include" });
-    const consentHtml = await consentResp.text();
-    const m = consentHtml.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
-    if (!m) throw new Error("未能从 consent 页面提取到 UUID（已尝试 MAIN world 和 SW）");
-    rid = m[0];
+    try {
+      const consentResp = await fetch(consentUrl, { credentials: "include" });
+      const consentHtml = await consentResp.text();
+      const m = consentHtml.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+      if (m) rid = m[0];
+    } catch (e) {}
   }
 
-  const ydResp = await callRpc(tabId, "YDtwf", [null, rid, dsh, 7, null, tl, false], "%2Fdevicephoneverification%2Fmodacintro", tl, at);
-  return { ok: true, rid, ydResp };
+  // 2026-12 起 consent 页变成 SPA 外壳，通常拿不到 UUID。
+  // 实测 MypxBd + idv_xdevice=1 已足够跳短信选择页，所以不再抛错，直接跳过 YDtwf。
+  let ydResp = "";
+  if (rid) {
+    try {
+      ydResp = await callRpc(tabId, "YDtwf", [null, rid, dsh, 7, null, tl, false], "%2Fdevicephoneverification%2Fmodacintro", tl, at);
+    } catch (e) {}
+  }
+  return { ok: true, rid, ydResp, consentSkipped: !rid };
 }
